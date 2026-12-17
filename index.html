@@ -1129,9 +1129,14 @@ const NET=(()=>{
     k.beat=()=>{const n=performance.now();if(k.up&&ws.readyState===1&&n-ka>20000){ka=n;pk(0xC0,[])}};
     k.close=()=>{dead=true;clearTimeout(tm);const w=ws;setTimeout(()=>{try{w.close()}catch(_){}},250)};
     go();return k}
+  /* 직접 길이 막힌 곳에서 쓰는 공개 TURN 중계(Open Relay). 443번 포트라 엄격한 와이파이에서도 된다 */
+  async function ice(){const l=[{urls:"stun:stun.l.google.com:19302"}],te=new TextEncoder();
+    try{const u=String(Math.floor(Date.now()/1000)+86400),k=await crypto.subtle.importKey("raw",te.encode("openrelayprojectsecret"),{name:"HMAC",hash:"SHA-1"},false,["sign"]),credential=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC",k,te.encode(u)))));
+      l.push({urls:["turn:staticauth.openrelay.metered.ca:80","turn:staticauth.openrelay.metered.ca:443?transport=tcp","turns:staticauth.openrelay.metered.ca:443?transport=tcp"],username:u,credential})}catch(_){}
+    return{iceServers:l,iceTransportPolicy:/[?&]turn\b/.test(location.search)?"relay":"all"}}
   /* 직접 연결과 중계를 동시에 시도한다. 직접이 되면 그쪽이 빠르므로 우선하고, 끊기면 중계로 이어 간다 */
   async function viaNet(role,code){
-    const host=role==="h",id=Math.random().toString(36).slice(2,12),now=()=>performance.now(),T=window.__net||{},only=T.relay||/[?&]relay\b/.test(location.search),te=new TextEncoder();
+    const host=role==="h",id=Math.random().toString(36).slice(2,12),now=()=>performance.now(),T=window.__net||{},only=T.relay||/[?&]relay\b/.test(location.search),noMq=/[?&]turn\b/.test(location.search),te=new TextEncoder();
     const h=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",te.encode(t))),top="ft11/"+[...(await h("방"+code)).slice(0,10)].map(v=>v.toString(16).padStart(2,"0")).join(""),key=await crypto.subtle.importKey("raw",await h("열쇠"+code),"AES-GCM",false,["encrypt","decrypt"]);
     const enc=async o=>{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(JSON.stringify(o)))),r=new Uint8Array(12+c.length);r.set(iv);r.set(c,12);return r};
     const dec=async b=>{try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.subarray(0,12)},key,b.subarray(12))))}catch(_){return null}};
@@ -1140,14 +1145,14 @@ const NET=(()=>{
     const mine=f=>{if(!mate||(mate!==f&&!foe&&now()-mAt>8000))mate=f;if(mate!==f)return false;mAt=now();return true};
     const put=o=>{if(dead||!o)return;if(o.bye)return lost();recv(o)};
     const say1=async(k,o)=>k.pub(await enc(o));
-    const ks=T.direct?[]:(T.mq||MQ).map(u=>mqtt(u,top+(host?"/h":"/g"),top+(host?"/g":"/h"),async(k,b)=>{const m=await dec(b);if(dead||!m||m.f===id)return;
+    const ks=T.direct||noMq?[]:(T.mq||MQ).map(u=>mqtt(u,top+(host?"/h":"/g"),top+(host?"/g":"/h"),async(k,b)=>{const m=await dec(b);if(dead||!m||m.f===id)return;
       if(host){if(m.hi){const y=mine(m.f);if(y)rs=k;say1(k,{f:id,t:m.f,[y?"hi":"full"]:1})}else if(m.f===mate){if(!m.bye){rs=k;mAt=now()}put(m.bye?m:m.d)}}
       else{if(m.bye)return set&&put(m);if(m.t!==id)return;if(m.full){if(!set)no("full");return}if(m.hi){if((!rs||!rs.up)&&now()-k.bad>6000){rs=k;rAt=now();yes()}}else{rAt=now();put(m.d)}}},k=>{if(host)yes();else say1(k,{f:id,hi:1})}));
     const hello=()=>{if(dead)return;if(rs&&!(c&&c.open)&&set&&now()-rAt>3500){rs.bad=now();rs=null}if(!rs||!rs.up)for(const k of ks)if(k.up)say1(k,{f:id,hi:1})},iv=host?0:setInterval(hello,900);
     const hook=x=>{c=x;x.on("data",put);x.on("close",()=>{if(c!==x)return;c=null;rAt=now();if(!dead&&!rs)lost()});x.on("error",()=>{})};
     async function direct(){
       if(only)return;if(!window.Peer)await script("https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js");if(dead)return;
-      const pid="fulltime11-"+code.toLowerCase();P=new Peer(host?pid:undefined,window.__peerOpt||{});
+      const pid="fulltime11-"+code.toLowerCase();P=new Peer(host?pid:undefined,window.__peerOpt||{config:await ice()});if(dead){P.destroy();return}
       P.on("error",e=>{if(e.type==="peer-unavailable")pu=true});P.on("disconnected",()=>{if(!dead)setTimeout(()=>{try{!dead&&P.reconnect()}catch(_){}},1500)});
       if(host){P.on("open",yes);P.on("connection",x=>x.on("open",()=>{const f=String(x.metadata&&x.metadata.id||x.peer);if(!mine(f)){setTimeout(()=>x.send({full:1}),200);setTimeout(()=>x.send({full:1}),600);setTimeout(()=>x.close(),1500);return}hook(x)}))}
       else{let one=false;P.on("open",()=>{if(one)return;one=true;const x=P.connect(pid,{reliable:false,serialization:"json",metadata:{id}});x.on("open",()=>{hook(x);yes()})})}}
@@ -1155,7 +1160,7 @@ const NET=(()=>{
     const t1=setTimeout(()=>{if(!set&&!host&&(pu||ks.some(k=>k.up)))no("peer-unavailable")},12000),t2=setTimeout(()=>{if(!set)no("timeout")},20000);
     const close=()=>{if(dead)return;dead=true;clearInterval(iv);clearTimeout(t1);clearTimeout(t2);for(const k of ks){if(!host||mate)k.pub(bye);k.close()}const p=P;if(c&&c.open){try{c.send({bye:1})}catch(_){}}setTimeout(()=>{try{p&&p.destroy()}catch(_){}},200)};
     try{await ok}catch(e){close();throw e}
-    return{close,mode:()=>c&&c.open?"직접":rs&&rs.up?"중계":"",send:o=>{for(const k of ks)k.beat();if(c&&c.open){if(!c.dataChannel||c.dataChannel.bufferedAmount<60000)c.send(o);return}
+    return{close,mode:()=>c&&c.open?"빠른 연결":rs&&rs.up?"중계 연결":"",ready:()=>ks.filter(k=>k.up).length,send:o=>{for(const k of ks)k.beat();if(c&&c.open){if(!c.dataChannel||c.dataChannel.bufferedAmount<60000)c.send(o);return}
       if(rs&&rs.up&&++tk%3){const k=rs;enc({f:id,t:mate||undefined,d:o}).then(b=>k.pub(b))}}}}
   const inClaude=()=>!!(window.claude&&window.claude.use);
   const why=e=>({noroom:"이 주소에서는 방을 만들 수 없습니다. 링크만으로 들어온 사람은 실시간 연결이 안 되고, 공유 메뉴에서 이메일로 초대받은 클로드 계정끼리만 됩니다.",not_permitted:"이 계정은 방 기능을 쓸 수 없습니다.",not_granted:"이 계정은 방 기능을 쓸 수 없습니다.","unavailable-id":"방금 만든 코드가 이미 쓰이고 있습니다. 다시 만들어 주세요.","peer-unavailable":"그 코드의 방을 찾지 못했습니다. 코드를 확인해 주세요.","browser-incompatible":"이 브라우저나 화면에서는 직접 연결이 막혀 있습니다.",full:"이미 두 명이 들어간 방입니다.",timeout:"연결 서버에 닿지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."}[e&&(e.code||e.message)]||"연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
@@ -1171,7 +1176,7 @@ const NET=(()=>{
   // 방장 탭이 뒤로 가도 경기가 멈추지 않게
   function hid(){const t=performance.now();ha+=Math.min(.1,(t-hl)/1000);hl=t;while(ha>=1/60){ha-=1/60;safeStep(1/60)}}
   function tick(){
-    if(!tr)return;out.n++;tkA=performance.now();out.p=Math.round(tkA);out.e=got&&got.p?[got.p,Math.round(tkA-gotAt)]:undefined;if(N.role==="h"&&foe&&got&&!got.h)out.k=undefined;if(out.n%15===0&&$("nq")&&tr.mode&&foe)$("nq").textContent=tr.mode()?`${tr.mode()} 연결 · 반응 ${Math.round(rtt)}ms`:"다시 연결하는 중";
+    if(!tr)return;out.n++;tkA=performance.now();out.p=Math.round(tkA);out.e=got&&got.p?[got.p,Math.round(tkA-gotAt)]:undefined;if(N.role==="h"&&foe&&got&&!got.h)out.k=undefined;if(out.n%15===0&&$("nq")&&tr.mode)$("nq").textContent=foe?tr.mode()?`${tr.mode()} · 반응 ${Math.round(rtt)}ms`:"다시 연결하는 중":tr.ready()?`중계 서버 ${tr.ready()}곳 준비됨. 다른 인터넷에서도 들어올 수 있습니다.`:"";
     if(N.role==="h"&&live&&view==="match")out.s=snapS();
     if(N.role==="g"){const i=IN[1];out.i=[+i.x.toFixed(2),+i.z.toFixed(2),i.spr?1:0,i.close?1:0,i.hold.thru?1:0,q,i.jos?1:0];if(foe&&out.h&&got&&got.k)out.h=undefined}
     tr.send(out);
