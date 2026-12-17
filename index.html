@@ -343,7 +343,7 @@ function skill(p,k){
   const W=hy(p.wx,p.wz),a=W>.2?Math.atan2(p.wz,p.wx):p.fa,e=wrap(a-p.fa);
   if(k==="q")k=Math.abs(e)>2.1?"drag":Math.abs(e)>.55?"cut":"step";
   p.st-=3;p.skc=1.05;
-  if(k==="knock"||k==="long"){const lg=k==="long",v=Math.max(p.sp,lg?6:4)+(lg?5.6:3.6);if((B.x-p.x)*Math.cos(a)+(B.z-p.z)*Math.sin(a)<.6){B.x=p.x+Math.cos(a)*.7;B.z=p.z+Math.sin(a)*.7}B.y=0;B.own=null;B.vx=Math.cos(a)*v;B.vz=Math.sin(a)*v;B.vy=0;B.cu=0;B.lt=p.tm.i;G.kicker=p;G.thr=null;G.pt=p;G.kind="knock";G.kt=0;G.rolled={};G.offs=[];G.passBy=null;p.cool=.4;p.bst=lg?2.4:1.1;p.fa=a;setPose(p,1);calcPath();snd("pass",lg?.8:.45)}
+  if(k==="knock"||k==="long"){const lg=k==="long",v=Math.max(p.sp,lg?6:4)+(lg?6.5:3.9);if((B.x-p.x)*Math.cos(a)+(B.z-p.z)*Math.sin(a)<.6){B.x=p.x+Math.cos(a)*.7;B.z=p.z+Math.sin(a)*.7}B.y=0;B.own=null;B.vx=Math.cos(a)*v;B.vz=Math.sin(a)*v;B.vy=0;B.cu=0;B.lt=p.tm.i;G.kicker=p;G.thr=null;G.pt=p;G.kind="knock";G.kt=0;G.rolled={};G.offs=[];G.passBy=null;p.cool=.4;p.bst=lg?2.4:1.1;p.fa=a;setPose(p,1);calcPath();snd("pass",lg?.8:.45)}
   else{p.sk={k,t:0,d:{step:.42,cut:.36,drag:.42,turn:.6}[k],a};setPose(p,k==="step"?10:k==="cut"?(e>0?11:14):k==="turn"?12:13)}
   for(const q of act(opp(p))){const L=di(p,q);if(q.gk||L>3.1||q.pose===2)continue;if(R()<.5+(p.dri-q.def)/80+(k==="turn"?.08:0)-(isC(q)?.2:0)){q.fool=isC(q)?.3:.6;q.tk=0;q.cool=Math.max(q.cool,.5)}}
   if(isH(p))say(p,{step:"스텝오버!",cut:"방향을 꺾습니다",drag:"공을 끌어 돌아섭니다",turn:"마르세유 턴!",knock:"치고 달립니다!",long:"길게 치고 달립니다!"}[k]);
@@ -514,7 +514,7 @@ function think(p,dt){
     const c=G.ctl,help=hum&&!inp.hold.thru&&c&&!c.gk&&di(c,B)<6;
     if(help){const gx=-d*HL,a=Math.atan2(-B.z,gx-B.x),e=inBox(o,t)?2:3.4;go(p,B.x+o.vx*.3+Math.cos(a)*e,B.z+o.vz*.3+Math.sin(a)*e,L>4.5)}
     else{const gx=-d*HL,a=Math.atan2(-B.z,gx-B.x),e=L>3?1.1:.35;go(p,B.x+o.vx*.3+Math.cos(a)*e,B.z+o.vz*.3+Math.sin(a)*e,L>2.2,.4)}
-    if(L<1.35*rch(p)&&p.cool<=0&&Math.cos(Math.atan2(p.z-o.z,p.x-o.x)-o.fa)>-.5&&R()<(hum?.6:G.D.tk)*dt*2.6)tackle(p,0);else if(L>1.6&&L<2.6&&!hum&&p.cool<=0&&!inBox(p)&&R()<dt*.1)tackle(p,1)
+    if(L<1.3*rch(p)*face(p,o)&&p.cool<=0&&Math.cos(Math.atan2(p.z-o.z,p.x-o.x)-o.fa)>-.5&&R()<(hum?.95:G.D.tk)*dt*2.6)tackle(p,0);else if(L>1.6&&L<2.6&&!hum&&p.cool<=0&&!inBox(p)&&R()<dt*.1)tackle(p,1)
     return}
   if((r===1&&!low||r===2&&PR>.5&&B.x*d>-20)&&!B.hand){const gx=-d*HL,a=Math.atan2(-B.z,gx-B.x);const e=PR>.5?(r===1?1.2:3):inBox(o,t)?3.2:5.5;if(PR>.5&&r===1&&di(p,B)<1.35*rch(p)&&p.cool<=0&&R()<(hum?.6:G.D.tk)*dt*2)tackle(p,0);return go(p,B.x+o.vx*.3+Math.cos(a)*e,B.z+o.vz*.3+Math.sin(a)*e,di(p,B)>7)}
   let[x,z]=shape(p,0);
@@ -618,7 +618,7 @@ function phys(p,dt){
     const own=B.own===p&&!B.hand,sp=p.spr&&p.st>2,slow=own&&(isH(p)?inpOf(p).close:p.clo);p.skc-=dt;p.bst-=dt;
     if(p.fool>0){p.fool-=dt;p.wx*=.12;p.wz*=.12}
     if(p.sk&&!own){p.sk=null;if(p.pose>9)p.pose=0}
-    let v=(slow?2.9:sp?vmax(p):4.6+(p.pac-75)*.012)*(own&&!slow?.97:1)*(p.cool>0&&(P===1||P===15)?.6:1)*(p.bst>0?1.13:1),W=hy(p.wx,p.wz),tx=p.wx*v,tz=p.wz*v,m=((own?13:16)+(p.acc-75)*.13)*dt;
+    let v=(slow?2.9:sp?vmax(p):4.6+(p.pac-75)*.012)*(own&&!slow?.9:1)*(p.cool>0&&(P===1||P===15)?.6:1)*(p.bst>0?1.13:1),W=hy(p.wx,p.wz),tx=p.wx*v,tz=p.wz*v,m=((own?13:16)+(p.acc-75)*.13)*dt;
     const K=p.sk;
     if(K){K.t+=dt;const e=wrap(K.a-p.fa),c={step:3.6,cut:5.3,drag:1.6,turn:4.3}[K.k],g=K.k==="step"?p.fa:K.a;if(K.k!=="step"){const q=(K.k==="cut"?13:K.k==="drag"?10:7)*dt;p.fa+=cl(e,-q,q)}tx=Math.cos(g)*c;tz=Math.sin(g)*c;m=30*dt;if(K.t>K.d){p.sk=null;p.pose=0;p.bst=.65}}
     else if(own&&W>.05){const a=Math.atan2(p.wz,p.wx),q=(lerp(11.5,5,cl(p.sp/7,0,1))+(p.agi-75)*.06+(slow?2.5:0))*dt;p.fa+=cl(wrap(a-p.fa),-q,q);const k=v*W*Math.max(.28,Math.cos(wrap(a-p.fa)));tx=Math.cos(p.fa)*k;tz=Math.sin(p.fa)*k}
@@ -628,10 +628,12 @@ function phys(p,dt){
   }
   p.x=cl(p.x+p.vx*dt,-HL-3,HL+3);p.z=cl(p.z+p.vz*dt,-HW-3,HW+3);p.sp=hy(p.vx,p.vz);p.ph+=(p.sp*1.45+(p.sp>.4?1.6:.5))*dt;
 }
+// 정면에서 맞붙으면 발이 더 멀리 닿는다(우리 편은 최대 40%, 상대 AI는 20%)
+const face=(p,o)=>1+Math.max(0,Math.cos(Math.atan2(p.z-o.z,p.x-o.x)-o.fa))*(isH(p)?.4:.2);
 function tryTackle(p){
   const o=B.own;if(!o||o.tm===p.tm||p.td||B.hand||G.st!=="play")return;const L=di(p,B),b=di(p,o);
   const beh=Math.cos(Math.atan2(p.z-o.z,p.x-o.x)-o.fa); // 1 정면, -1 뒤
-  if(L<(p.sl?1.55:1.3)*rch(p)){p.td=1;const pr=(p.sl?.72:.6)+(p.tac-(o.dri+o.bal)/2)/110+(p.str-o.str)/300-(o.sk?.35:0)+(beh<-.4?-.28:.08)+(isH(p)?.1:0);
+  if(L<(p.sl?1.55:1.3)*rch(p)*face(p,o)){p.td=1;const pr=(p.sl?.72:.6)+(p.tac-(o.dri+o.bal)/2)/110+(p.str-o.str)/300-(o.sk?.35:0)+(beh<-.4?-.28:.08)+(isH(p)?.1:0);
     if(R()<pr){o.cool=.75;if(p.sl){B.own=null;B.lt=p.tm.i;B.vx=p.vx*.9+(R()-.5)*4;B.vz=p.vz*.9+(R()-.5)*4;B.vy=1;G.pt=null;G.kind="";G.offs=[];setPose(o,3);calcPath();snd("kick",.4)}else{p.tk=0;gain(p);snd("kick",.3)}say(p,"깔끔한 태클, "+p.n)}
     else if(R()<(p.sl?.62:.16)+(beh<-.4?.2:0))foul(p,o)}
   else if(p.sl&&b<.95){p.td=1;foul(p,o)}
