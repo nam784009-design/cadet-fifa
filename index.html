@@ -283,7 +283,7 @@ function kick(p,vx,vy,vz,kind,to,cu=0){
   if(kind!=="shot"&&kind!=="clear"){p.tm.s.pass++;G.passBy=p}else G.passBy=null;
   if(kind==="shot"&&!G.so)p.tm.s.shot++;
   if(G.st==="set"){const ty=G.re.type;G.st="play";all().forEach(q=>{q.hold=null;q.call=null});if(ty==="pen")penKick(p)}
-  calcPath();const pw=hy(vx,vy,vz);snd(kind==="shot"?"shot":kind==="throw"?"throw":kind==="lob"||kind==="clear"?"lob":"pass",kind==="shot"?cl((pw-16)/22,.3,1):cl(pw/30,.3,1));
+  G.skp=0;calcPath();const pw=hy(vx,vy,vz);snd(kind==="shot"?"shot":kind==="throw"?"throw":kind==="lob"||kind==="clear"?"lob":"pass",kind==="shot"?cl((pw-16)/22,.3,1):cl(pw/30,.3,1));
 }
 // 상대 최종 수비 라인(뒤에서 두 번째 선수), 공격 방향 좌표
 function line(o){const d=-o.dir;const a=act(o).map(q=>q.x*d).sort((a,b)=>b-a);return a[1]??0}
@@ -297,19 +297,29 @@ function thruPt(p,m,pow){const d=p.tm.dir,L=hy(inp.x,inp.z),t=.15+di(p,m)/17.5,f
 // 받는 선수는 공을 중간에 건드리지 않고 떨어질 지점으로 뛴다
 const recv=p=>G.kind==="knock"&&G.kicker===p?{x:B.x+B.vx*.35,z:B.z+B.vz*.35,t:0}:G.thr&&G.pt===p&&G.kt<G.thr.t?G.thr:icpt(p);
 function doPass(p,m,kind,at){
-  const[tx,tz]=at||lead(p,m,kind);let dx=tx-B.x,dz=tz-B.z,d=hy(dx,dz)||1;const wk=foot(p,dx,dz),e=nz()*(1.04-(kind==="lob"||d>28?p.lpa:p.pas)/100)*.16*(1+wk*.16)*(isH(p)?.7:G.D.er),c=Math.cos(e),s=Math.sin(e);[dx,dz]=[dx*c-dz*s,dx*s+dz*c];
+  const[tx,tz]=at||lead(p,m,kind);let dx=tx-B.x,dz=tz-B.z,d=hy(dx,dz)||1;const st=kind==="lob"||d>28?p.lpa:p.pas,q=cl((st-75)/25,-1,1),wk=foot(p,dx,dz),e=nz()*Math.max(.03,(75-st)*.013+.29)*.16*(1+wk*.16)*(isH(p)?.7:G.D.er),c=Math.cos(e),s=Math.sin(e);[dx,dz]=[dx*c-dz*s,dx*s+dz*c];const wt=1+nz()*(.045-q*.035);
   if(G.st==="set"&&G.re.type==="throw"){d=Math.min(d,24);const t=.45+d*.03,v=d/t;B.y=2;const L=hy(dx,dz);return kick(p,dx/L*v,(G0*t*t/2-1.7)/t,dz/L*v,"throw",m)}
-  if(kind==="lob"){const t=.7+d*.03,v=d/t*(1+t*.05);return kick(p,dx/d*v,G0*t/2+.5,dz/d*v,"lob",m)}
+  if(kind==="lob"){const t=(.7+d*.03)*(1-q*.06),v=d/t*(1+t*.05)*wt;const hi=isH(p)&&m&&!m.gk&&hy(p.tm.dir*HL-tx,tz)<17&&d>9; // 골문 앞으로 올리는 공은 머리 높이로 온다
+    return kick(p,dx/d*v,G0*t/2+(hi?(reachY(m)-.5)/t:.5),dz/d*v,"lob",m)}
   let v=cl(6.5+d*.69+(kind==="thru"?-1:0),9,33),thr=null;
   if(at){const rn=hy(tx-m.x,tz-m.z),t=Math.max(d/21,rn/vmax(m)+.2);v=cl((d+1.8*t)*.5/(1-Math.exp(-.5*t))-1.8,Math.max(8.5,d*.55+2.8),30)*(rn>3?.95:1);if(rn>3)thr={x:tx,z:tz,t:Math.min(t,d/v*1.6)}}
-  kick(p,dx/d*v,0,dz/d*v,kind,m);G.thr=thr;if(kind==="thru"&&m)m.bst=1.6;
+  v=Math.min(v*wt*(at?1:1+q*.1),34);kick(p,dx/d*v,0,dz/d*v,kind,m);G.thr=thr;if(kind==="thru"&&m)m.bst=1.6;
 }
+// 짧은 패스: 누른 방향에 있는 동료들 가운데 살짝 누르면 가장 가까운, 길게 누를수록 먼 동료
+const farU=pow=>cl((pow-.22)/.63,0,1);
+function pickPass(p,ix,iz,pow){
+  const f=hy(ix,iz)>.2?Math.atan2(iz,ix):p.fa,mx=G.st==="set"&&G.re.type==="throw"?24:46,u=farU(pow),C=[];
+  for(const m of act(p.tm)){if(m===p)continue;if(m.call&&u<.5)return m;const d=di(p,m);if(d<3||d>mx)continue;const a=Math.abs(wrap(Math.atan2(m.z-p.z,m.x-p.x)-f));if(a<1.15)C.push({m,d,a})}
+  let K=C.filter(c=>!c.m.gk);if(!K.length)K=C;if(!K.length)return null;
+  const N=K.filter(c=>c.a<.62),W=N.length?N:K,lo=Math.min(...W.map(c=>c.d)),hi=Math.max(...W.map(c=>c.d)),D=lerp(lo,hi,u);let b=null,bc=1e9;
+  for(const c of W){const v=Math.abs(c.d-D)+c.a*7+(lane(p.x,p.z,c.m.x,c.m.z,opp(p))<.8?1.5:0)-(c.m.run?1.5:0);if(v<bc){bc=v;b=c.m}}
+  return b}
 function pickMate(p,ix,iz,kind){
   const f=hy(ix,iz)>.2?Math.atan2(iz,ix):p.fa,dr=p.tm.dir;let best=null,bc=1e9;
   const cross=kind==="lob"&&p.x*dr>30&&Math.abs(p.z)>11;
   for(const m of act(p.tm)){if(m===p)continue;const dx=m.x-p.x,dz=m.z-p.z,d=hy(dx,dz);if(d<3||d>(kind==="lob"?62:46))continue;
     let a=Math.abs(Math.atan2(Math.sin(Math.atan2(dz,dx)-f),Math.cos(Math.atan2(dz,dx)-f))),c;
-    if(cross)c=hy(m.x*dr-44,m.z)+(m.x*dr<32?30:0);
+    if(cross)c=hy(m.x*dr-44,m.z)+(m.x*dr<32?30:0)-(m.hh-181)*.2-(m.hea-75)*.08;
     else{if(a>1.15&&!m.call)continue;c=a*24+Math.abs(d-(kind==="lob"?30:15))*.22+(kind!=="lob"&&lane(p.x,p.z,m.x,m.z,opp(p))<.8?6:0)+(m.gk?14:0)-(kind==="thru"?(m.x-p.x)*dr*.2:0)}
     if(m.run&&!cross)c-=12;if(m.call)c=kind==="lob"?99:-99;if(c<bc){bc=c;best=m}}
   return best;
@@ -322,21 +332,21 @@ function shoot(p,pow,az,fk){
   const one=Math.max(oneOn(p)?cl((22-hy(p.tm.dir*HL-p.x,p.z))/8,0,1):0,free(p)?.6:0);
   const d=p.tm.dir,gx=d*HL,dist=hy(gx-B.x,B.z),pr=near(p.x,p.z,opp(p))[0];
   const hd=B.y>1,wk=foot(p,gx-B.x,az-B.z),st=hd?p.hea:fk?(p.lon+p.crv)/2:lerp(p.fin,p.lon,cl((dist-14)/8,0,1));
-  const sd=(1.18-st/100)*(.35+dist*.05+Math.pow(Math.max(0,dist-15),1.3)*.115)*(pr<1.6?cl(1.5-(p.str-75)*.01,1.2,1.7):1)*(isH(p)?.85:G.D.er)*(hd?1.7:1)*(1-one*.3)*(1+wk*.13);
+  const sd=(1.18-st/100)*(.35+dist*.05+Math.pow(Math.max(0,dist-15),1.3)*.115)*(pr<1.6?cl(1.5-(p.str-75)*.01,1.2,1.7):1)*(isH(p)?.85:G.D.er)*(hd?1.2:1)*(1-one*.3)*(1+wk*.13);
   const tz=az+nz()*sd,ty=cl(.25+pow*2.3+(pow>.88?(pow-.88)*9:0)+nz()*sd*.45,.1,6);
-  const v=(23+pow*15)*(hd?.74*(1+(p.hea-75)*.003):(1+(p.pow-75)*.005)*(1-wk*.035)),dx=gx-B.x;let dz=tz-B.z;const L=hy(dx,dz),t=L/v*1.04,cu=dist>14&&!hd?-sg(tz||1)*(fk?7:3.5)*(R()*.5+.6)*cl(1+(p.crv-70)*.016,.3,1.5):0;
-  kick(p,dx/t*1.03,(ty-B.y+G0*t*t/2)/t,(dz-cu*t*t/2)/t*1.03,"shot",null,cu);G.shotZ=tz;G.shotD=dist;G.one=one;G.shq=cl((st-lerp(68,79,cl((dist-14)/8,0,1)))*.008-wk*.02,-.3,.24)-(G.hu>=0&&!isH(p)?[.22,.13,.03,-.05,-.12][cfg.diff]:0);
+  const v=(23+pow*15)*(hd?.82*(1+(p.hea-75)*.004):(1+(p.pow-75)*.005)*(1-wk*.035)),dx=gx-B.x;let dz=tz-B.z;const L=hy(dx,dz),t=L/v*1.04,cu=dist>14&&!hd?-sg(tz||1)*(fk?7:3.5)*(R()*.5+.6)*cl(1+(p.crv-70)*.016,.3,1.5):0;
+  kick(p,dx/t*1.03,(ty-B.y+G0*t*t/2)/t,(dz-cu*t*t/2)/t*1.03,"shot",null,cu);G.shotZ=tz;G.shotD=dist;G.hdr=hd?(isH(p)?.3:.1)+cl((p.hh-181)*.004+(p.hea-75)*.004,-.08,.14):0;G.one=one;G.shq=cl((st-lerp(68,79,cl((dist-14)/8,0,1)))*.008-wk*.02,-.3,.24)-(G.hu>=0&&!isH(p)?[.22,.13,.03,-.05,-.12][cfg.diff]:0);
   say(p,dist>25?"멀리서 때립니다!":"슛!");
 }
 function doAct(p,k,pow){ // 사람이 누른 동작
   let ix=inp.x,iz=inp.z;const ty=G.st==="set"?G.re.type:"";
   if(ty==="pen"){if(k==="shoot")shoot(p,pow,G.aim*3.45);return}
   if(k==="shoot"&&ty!=="throw"&&ty!=="gk"&&ty!=="kick"){
-    let az=iz*3.45;if(hy(ix,iz)<.2)az=-sg(B.z)*(1+R()*1.8);shoot(p,pow,az,ty==="free");return}
+    let az=iz*3.45;if(B.y>1&&Math.abs(iz)<.3)az=(R()<.5?-1:1)*(2+R()*1.2);else if(hy(ix,iz)<.2)az=-sg(B.z)*(1+R()*1.8);shoot(p,pow,az,ty==="free");return}
   if(k==="shoot")k="pass";
-  const m=pickMate(p,ix,iz,k);
-  if(m)doPass(p,m,k,k==="thru"?thruPt(p,m,pow):0);else{const f=hy(ix,iz)>.2?Math.atan2(iz,ix):p.fa;if(ty==="throw"){const q=near(p.x-p.tm.dir,p.z,{ps:act(p.tm).filter(m=>m!==p)})[1];doPass(p,q,"pass")}
-    else if(k==="lob")kick(p,Math.cos(f)*17,8,Math.sin(f)*17,"lob");else{const v=k==="thru"?9+pow*15:15;kick(p,Math.cos(f)*v,0,Math.sin(f)*v,k)}}
+  const m=k==="pass"?pickPass(p,ix,iz,pow):pickMate(p,ix,iz,k);
+  if(m){const d0=di(p,m),n=G.shotId;doPass(p,m,k,k==="thru"?thruPt(p,m,pow):0);if(k==="pass"&&G.shotId!==n)G.skp=.2+d0/hy(B.vx,B.vz)*1.4}else{const f=hy(ix,iz)>.2?Math.atan2(iz,ix):p.fa;if(ty==="throw"){const q=near(p.x-p.tm.dir,p.z,{ps:act(p.tm).filter(m=>m!==p)})[1];doPass(p,q,"pass")}
+    else if(k==="lob")kick(p,Math.cos(f)*17,8,Math.sin(f)*17,"lob");else{const v=k==="thru"?9+pow*15:11+farU(pow)*13;kick(p,Math.cos(f)*v,0,Math.sin(f)*v,k)}}
 }
 function skill(p,k){
   if(B.own!==p||B.hand||p.sk||p.skc>0||G.st!=="play"||p.st<8)return;
@@ -354,10 +364,10 @@ const rch=p=>isH(p)?1:G.hu<0?.85:[.7,.78,.88,.97,1.06][cfg.diff]; // 상대 AI�
 /* ---------- 소유 ---------- */
 // 어느 발로 차는지: 몸 오른쪽으로 보낼 때는 왼발, 왼쪽으로는 오른발, 정면은 주발
 function foot(p,dx,dz){const e=wrap(Math.atan2(dz,dx)-p.fa),l=Math.abs(e)<.35?p.ft:e>0?1:0;p.kl=l;return B.y>1?0:l===p.ft?0:5-p.wf}
-const reachY=p=>2.4+(p.hh-181)*.013+(p.jmp-75)*.007; // 머리가 닿는 높이
+const reachY=p=>2.45+(p.hh-181)*.018+(p.jmp-75)*.007; // 머리가 닿는 높이
 function airWin(p){ // 공중볼 경합: 헤더, 점프, 키, 몸싸움
   if(G.air&&G.air.id===G.shotId&&G.t-G.air.t<.35)return G.air.w===p;
-  let w=null,b=-1e9;for(const q of all()){if(q.gk||q.cool>0||q.pose===3||B.y>reachY(q)||hy(q.x-B.x,q.z-B.z)>1.25)continue;const s=q.hea*.5+q.jmp*.3+q.str*.12+(q.hh-181)*.9+R()*60+(isC(q)&&US[G.two?q.tm.i:cs].buf?6:0);if(s>b){b=s;w=q}}
+  let w=null,b=-1e9;for(const q of all()){if(q.gk||q.cool>0||q.pose===3||B.y>reachY(q)||hy(q.x-B.x,q.z-B.z)>1.25)continue;const s=q.hea*.5+q.jmp*.3+q.str*.12+(q.hh-181)*1.8+R()*46+(isC(q)&&US[G.two?q.tm.i:cs].buf?6:0)+(G.kind==="lob"&&q===G.pt?5:0);if(s>b){b=s;w=q}}
   G.air={id:G.shotId,t:G.t,w};return w===p}
 function gain(p){
   if(G.so){soEnd(false,p.gk?"골키퍼가 막았습니다!":"");if(p.gk)hold(p);return}
@@ -581,17 +591,17 @@ function human(dt){
   if(!B.own&&L>.2&&B.y<1.5){const q=icpt(c),dx=q.x-c.x,dz=q.z-c.z,d=hy(dx,dz);if(d>.1&&d<6&&(dx*ix+dz*iz)/(d*hy(ix,iz))>.35){c.wx=ix*.4+dx/d*.6;c.wz=iz*.4+dz/d*.6;c.spr=inp.spr;return}}
   c.wx=ix;c.wz=iz;c.spr=inp.spr&&L>.2;
 }
-function chargeTick(dt){const g=G.chg;g.p=Math.min(1,g.p+dt/.95);if(g.p>=1)fire()}
+function chargeTick(dt){const g=G.chg;g.p=Math.min(1,g.p+dt/(g.k==="pass"?.6:.95));if(g.p>=1)fire()}
 function fire(){const g=G.chg;G.chg=null;if(!g)return;const pow=g.p;if(G.st==="set"){if(isV(G.tk))doAct(G.tk,g.k,pow)}else if(isV(B.own))doAct(B.own,g.k,pow);else if(!B.own)G.buf={k:g.k,pow,t:.8}}
 function press(k){
   if(NET.role==="g"&&view==="match")return NET.key(k,1);
   if(k==="sprint"){const n=performance.now(),two=inp.spr||n-(inp.lt||0)<320;inp.spr=1;inp.lt=two?0:n;if(two&&G&&G.hu>=0&&!paused&&isV(B.own)){const p=B.own;p.wx=inp.x;p.wz=inp.z;skill(p,"long")}return}if(k==="close"){inp.close=1;return}if(k==="jos"){inp.jos=1;if(G&&G.st==="replay")endReplay();return}if(k==="run"){if(G&&G.hu>=0&&!paused){if(G.st==="replay")endReplay();else if(isV(B.own))sendRun(B.own);else if(G.st==="set"&&isV(G.tk)&&G.re.type!=="pen")(G.re.type==="corner"?callShort:sendRun)(G.tk)}return}if(k==="q"||k==="turn"||k==="knock"){if(G&&G.hu>=0&&!paused){if(G.st==="replay")endReplay();else if(isV(B.own)){const p=B.own;p.wx=inp.x;p.wz=inp.z;skill(p,k)}}return}inp.hold[k]=1;if(!G||G.hu<0||paused)return;
   if(G.st==="replay")return endReplay();
   if(G.st==="goal"){if(G.ct>1)G.tmr=0;return}
-  if(G.st==="set"){if(isV(G.tk)&&G.tmr<8.7){if(k==="pass")doAct(G.tk,k,.5);else G.chg={k,p:0}}return}
+  if(G.st==="set"){if(isV(G.tk)&&G.tmr<8.7){G.chg={k,p:0}}return}
   if(G.st!=="play"||G.so)return;
   if(B.own&&!isV(B.own)){const c=G.ctl;if(k==="pass")swap();if(c&&!c.gk){if(k==="shoot")tackle(c,0);if(k==="lob")tackle(c,1)}return}
-  if(k==="pass"){if(isV(B.own))doAct(B.own,k,.5);else if(G.pt&&isV(G.pt)||G.ch&&di(G.ctl,B)<6)G.buf={k,pow:.5,t:.6};else swap()}
+  if(k==="pass"){if(isV(B.own)||G.pt&&isV(G.pt)||G.ch&&di(G.ctl,B)<6)G.chg={k,p:0};else swap()}
   else G.chg={k,p:0};
 }
 function release(k){
@@ -674,12 +684,12 @@ function ballTick(dt){
   }else{
     const px=B.x,py=B.y,pz=B.z;stepB(B,dt);posts(px,py,pz);
     const v=hy(B.vx,B.vy,B.vz);
-    for(const p of all()){if(p.cool>0||p.pose===3||mine(p)||G.thr&&G.pt===p&&G.kt<G.thr.t&&hy(B.x-G.thr.x,B.z-G.thr.z)>4&&hy(p.x-G.thr.x,p.z-G.thr.z)>4)continue;const dx=B.x-p.x,dz=B.z-p.z,L=hy(dx,dz);
+    for(const p of all()){if(p.cool>0||p.pose===3||mine(p)||G.kind==="pass"&&G.skp>G.kt&&G.pt&&p!==G.pt&&p.tm===G.pt.tm||G.thr&&G.pt===p&&G.kt<G.thr.t&&hy(B.x-G.thr.x,B.z-G.thr.z)>4&&hy(p.x-G.thr.x,p.z-G.thr.z)>4)continue;const dx=B.x-p.x,dz=B.z-p.z,L=hy(dx,dz);
       if(p.gk&&inBox(p)&&G.kicker){const dv=p.pose===4||p.pose===5,gr=1+(p.hh-190)*.005+(p.lon-82)*.003,sh=G.kind==="shot"&&G.kicker.tm!==p.tm;
         if(G.kicker.tm===p.tm&&G.kind!=="lob"&&G.kind!=="shot"&&L>.8)continue;
         if(Math.abs(dx)<.85&&Math.abs(dz)<(dv?1.75:1)*gr&&B.y<2.55+(p.hh-190)*.012&&(!(G.rolled&&G.rolled[p.k+20])||v<8)){
           if(!sh&&v<17){gain(p);return}
-          G.rolled[p.k+20]=1;const str=Math.abs(dz)/((dv?1.75:1)*gr),q=(isH(p)?.82:G.D.gk)-str*str*.34-Math.max(0,v-25)*.016+(B.y>1.9?-.1:0)+(p.fin-92)*.006+(p.lon-92)*.004+(p.pos-53)*.0015-(G.shq||0)+cl((G.shotD-14)*.022,0,.24)-(G.one||0)*.22*cl(1-(p.crv-92)*.025,.6,1.6);
+          G.rolled[p.k+20]=1;const str=Math.abs(dz)/((dv?1.75:1)*gr),q=(isH(p)?.82:G.D.gk)-str*str*.34-Math.max(0,v-25)*.016+(B.y>1.9?-.1:0)+(p.fin-92)*.006+(p.lon-92)*.004+(p.pos-53)*.0015-(G.shq||0)-(G.hdr||0)+cl((G.shotD-14)*.022,0,.24)-(G.one||0)*.22*cl(1-(p.crv-92)*.025,.6,1.6);
           if(R()<q){if(v<18+(p.hea-80)*.2&&str<.5||R()<.2){gain(p);if(G.st==="play"||G.so)snd("ooh");return}
             if(sh&&!G.so)G.kicker.tm.s.on++;G.kind="";B.lt=p.tm.i;p.cool=.5;const out=B.z-p.z||.5;B.vx=p.tm.dir*(Math.abs(B.z)>2?-4+R()*4:R()*6+1);B.vz=(Math.abs(B.z)>2?sg(B.z):sg(out))*(7+R()*5);B.vy=2+R()*3;B.cu=0;G.pt=null;calcPath();say(p,"슈퍼 세이브! "+p.n);snd("ooh");if(G.so)return soEnd(false,"선방!");return}
         }continue}
@@ -692,11 +702,11 @@ function ballTick(dt){
       if(L<1&&B.y>=1.15&&B.y<reachY(p)){ // 공중볼
         const d=p.tm.dir,gd=hy(d*HL-p.x,p.z),c=isC(p);
         if(G.offs.includes(p)){gain(p);return}
-        if(!airWin(p)||R()<.3-(p.hea-75)*.007){G.rolled[p.tm.i*30+p.k]=1;continue}
+        if(!airWin(p)||R()<cl(.2-(p.hea-75)*.006-(p.hh-181)*.008,.02,.5)){G.rolled[p.tm.i*30+p.k]=1;continue}
         if(G.passBy&&G.passBy.tm===p.tm)p.tm.s.ok++;G.passBy=null;
         if(c){if(side(p.tm.i,()=>{if(G.chg){G.buf={k:G.chg.k,pow:G.chg.p,t:1};G.chg=null}if(G.buf){const b=G.buf;G.buf=null;doAct(p,b.k,b.pow);return 1}}))return}
-        else if(gd<15){shoot(p,.15+R()*.35,(R()<.5?-1:1)*(1+R()*1.8));return}
-        else if(p.x*d<-32){kick(p,d*(10+R()*5),5,(R()-.5)*14,"clear");return}
+        if(gd<(c?13:15)&&(!c||G.kind==="lob"&&G.kicker&&G.kicker.tm===p.tm)){shoot(p,.15+R()*.35,(R()<.5?-1:1)*(1+R()*1.8));return}
+        if(!c&&p.x*d<-32){kick(p,d*(10+R()*5),5,(R()-.5)*14,"clear");return}
         if(v<24||c){B.y=.4;gain(p);return}}
     }
   }
@@ -949,6 +959,7 @@ function draw(dt){
   const pt=G.pt&&isV(G.pt)&&G.pt!==c&&!rp&&!fz;tgt.visible=!!pt;tgt.scale.setScalar(1);if(pt){const o=at(G.pt);tgt.position.x=o.x;tgt.position.z=o.z}
   {const L=G.hu>=0&&!rp&&!fz?G.tm[G.hu].ps.filter(p=>(p.run||p.call)&&!p.off):[];runM.forEach((c,i)=>{const p=L[i];c.visible=!!p;if(p){const o=at(p);c.position.set(o.x,.35+2.4*pm[p.tm.i*11+p.k].vh,o.z);c.rotation.z=-p.tm.dir*Math.PI/2}})}
   G.aimP=null;const tp=G.st==="set"?G.tk:B.own;if(G.chg&&G.chg.k==="thru"&&isV(tp)&&!rp){const m=pickMate(tp,inp.x,inp.z,"thru");if(m){const q=thruPt(tp,m,G.chg.p);tgt.visible=true;tgt.scale.setScalar(1.7);tgt.position.x=q[0];tgt.position.z=q[1];G.aimP=q}}
+  if(G.chg&&G.chg.k==="pass"&&isV(tp)&&!rp&&!fz&&!(G.st==="set"&&G.re.type==="pen")){const m=pickPass(tp,inp.x,inp.z,G.chg.p);if(m){const o=at(m);tgt.visible=true;tgt.scale.setScalar(1.5);tgt.position.x=o.x;tgt.position.z=o.z}}
   const pen=pen0();
   aimM.visible=G.st==="set"&&G.re.type==="pen"&&isV(G.tk);if(aimM.visible)aimM.position.set(G.tk.tm.dir*(HL-.05),.3+(G.chg?G.chg.p*2.3:.5),G.aim*3.45);
   // 카메라
@@ -1010,7 +1021,7 @@ function menuUI(){
   $("opts").innerHTML=OPT.map(([k,l,a,v])=>`<div><span>${l}</span><div class="seg" role="group" aria-label="${l}">${a.map((x,i)=>`<button data-k="${k}" data-v="${v[i]}" aria-pressed="${cfg[k]===v[i]}">${x}</button>`).join("")}</div></div>`).join("");
   {const c=cups.own;$("bCup").textContent=c&&!c.out&&!c.win?`컵 이어하기 (${RN[c.r]})`:"컵 대회";$("bLg").textContent=lg?cups.lg?"리그 컵 이어하기":lg.r<15?`리그 이어하기 (${lg.r+1}라운드)`:"리그 결과":"리그"}
 }
-$("keys").innerHTML=`<span></span><b>공격</b><b>수비</b>`+[["방향키","이동·조준","이동"],["S","패스","선수 교체"],["W","스루패스 (짧게 누르면 발밑, 길게 누르면 멀리)","협력 압박 (누르기)"],["A","크로스·롱패스","슬라이딩 태클"],["D","슛 (길게 누를수록 강하게)","태클"],["E","가속 (누르고 있기, Shift도 가능)","가속"],["Q","바라보는 쪽 동료 침투시키기. 코너킥 때는 가까이 한 명 부르기","-"],["Space","개인기: 앞 스텝오버, 옆 꺾기, 뒤 끌어돌기","-"],["T","마르세유 턴","-"],["E E","길게 치고 달리기 (E 두 번, 또는 Shift+E)","-"],["R","짧게 치고 달리기","-"],["F","밀착 드리블 (누르고 있기)","-"],["C","몸싸움: 버티며 공 지키기 (누르고 있기)","몸싸움: 어깨로 밀어 뺏기 (누르고 있기)"]].map(r=>`<i>${r[0]}</i><span>${r[1]}</span><span>${r[2]}</span>`).join("")+`<i>1 2 3</i><span style="grid-column:2/4">팀 성향: 수비, 균형, 공격</span><i>V</i><span style="grid-column:2/4">수비 라인: 보통, 높게, 낮게</span><i>X · P</i><span style="grid-column:2/4">카메라 거리, 일시정지</span>`;
+$("keys").innerHTML=`<span></span><b>공격</b><b>수비</b>`+[["방향키","이동·조준","이동"],["S","패스 (살짝 누르면 가까운 동료, 길게 누르면 먼 동료)","선수 교체"],["W","스루패스 (짧게 누르면 발밑, 길게 누르면 멀리)","협력 압박 (누르기)"],["A","크로스·롱패스","슬라이딩 태클"],["D","슛 (길게 누를수록 강하게)","태클"],["E","가속 (누르고 있기, Shift도 가능)","가속"],["Q","바라보는 쪽 동료 침투시키기. 코너킥 때는 가까이 한 명 부르기","-"],["Space","개인기: 앞 스텝오버, 옆 꺾기, 뒤 끌어돌기","-"],["T","마르세유 턴","-"],["E E","길게 치고 달리기 (E 두 번, 또는 Shift+E)","-"],["R","짧게 치고 달리기","-"],["F","밀착 드리블 (누르고 있기)","-"],["C","몸싸움: 버티며 공 지키기 (누르고 있기)","몸싸움: 어깨로 밀어 뺏기 (누르고 있기)"]].map(r=>`<i>${r[0]}</i><span>${r[1]}</span><span>${r[2]}</span>`).join("")+`<i>1 2 3</i><span style="grid-column:2/4">팀 성향: 수비, 균형, 공격</span><i>V</i><span style="grid-column:2/4">수비 라인: 보통, 높게, 낮게</span><i>X · P</i><span style="grid-column:2/4">카메라 거리, 일시정지</span>`;
 $("menu").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(!b)return;const k=b.dataset.k,v=b.dataset.v;cfg[k]=k==="form"?v:+v;if(cfg.me===cfg.op){const o=k==="me"?"op":"me";cfg[o]=(cfg[k]+1)%16}save();menuUI();const q=document.querySelector(`#menu [data-k="${k}"][data-v="${v}"]`);q&&q.focus();if(k==="sky")sky();if(k==="q")setQ()});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let sel=9,sqDone=null;
